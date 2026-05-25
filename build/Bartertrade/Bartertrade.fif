@@ -1,0 +1,678 @@
+"Asm.fif" include
+// automatically generated from `contracts/bartertrade.fc` incl:`contracts/imports/stdlib.fc` 
+PROGRAM{
+  DECLPROC ~load_bool
+  DECLPROC store_bool
+  DECLPROC store_address_none
+  DECLPROC is_address_none
+  DECLPROC store_msg_flags_and_address_none
+  DECLPROC ~load_msg_flags
+  DECLPROC is_bounced
+  DECLPROC ~skip_bounced_prefix
+  DECLPROC store_statinit_ref_and_body_ref
+  DECLPROC store_only_body_ref
+  DECLPROC store_prefix_only_body
+  DECLPROC ~retrieve_fwd_fee
+  DECLPROC ~load_op
+  DECLPROC ~skip_op
+  DECLPROC store_op
+  DECLPROC ~load_query_id
+  DECLPROC ~skip_query_id
+  DECLPROC store_query_id
+  DECLPROC ~load_op_and_query_id
+  DECLPROC ~set_token_snake_metadata_entry
+  DECLPROC create_token_onchain_metadata
+  DECLPROC pack_users
+  DECLPROC parse_storage
+  DECLPROC save_storage
+  DECLPROC equal_addresses
+  DECLPROC send_tons
+  DECLPROC op_create_trade
+  DECLPROC op_deposit
+  DECLPROC op_confirm_trade
+  DECLPROC op_raise_dispute
+  DECLPROC op_resolve_dispute
+  DECLPROC op_cancel_trade
+  DECLPROC op_refund
+  86957 DECLMETHOD get_state
+  81880 DECLMETHOD get_trade_info
+  128084 DECLMETHOD get_confirmations
+  72998 DECLMETHOD get_deposits
+  85738 DECLMETHOD get_contract_balance
+  DECLPROC recv_internal
+  ~load_bool PROCINLINE:<{
+    1 LDI
+    SWAP
+  }>
+  store_bool PROCINLINE:<{
+    SWAP
+    1 STI
+  }>
+  store_address_none PROCINLINE:<{
+    0 PUSHINT
+    SWAP
+    2 STU
+  }>
+  is_address_none PROCINLINE:<{
+    2 PLDU
+    0 EQINT
+  }>
+  store_msg_flags_and_address_none PROCINLINE:<{
+    SWAP
+    6 STU
+  }>
+  ~load_msg_flags PROCINLINE:<{
+    4 LDU
+    SWAP
+  }>
+  is_bounced PROCINLINE:<{
+    1 PUSHINT
+    AND
+    1 EQINT
+  }>
+  ~skip_bounced_prefix PROCINLINE:<{
+    32 PUSHINT
+    SDSKIPFIRST
+  }>
+  store_statinit_ref_and_body_ref PROCINLINE:<{
+    7 PUSHINT
+    s0 s3 XCHG2
+    108 STU
+    STREF
+    STREF
+  }>
+  store_only_body_ref PROCINLINE:<{
+    1 PUSHINT
+    ROT
+    107 STU
+    STREF
+  }>
+  store_prefix_only_body PROCINLINE:<{
+    0 PUSHINT
+    SWAP
+    107 STU
+  }>
+  ~retrieve_fwd_fee PROCINLINE:<{
+    LDMSGADDR
+    NIP
+    LDVARUINT16
+    NIP
+    SKIPDICT
+    LDVARUINT16
+    NIP
+    LDVARUINT16
+    SWAP
+  }>
+  ~load_op PROCINLINE:<{
+    32 LDU
+    SWAP
+  }>
+  ~skip_op PROCINLINE:<{
+    32 PUSHINT
+    SDSKIPFIRST
+  }>
+  store_op PROCINLINE:<{
+    SWAP
+    32 STU
+  }>
+  ~load_query_id PROCINLINE:<{
+    64 LDU
+    SWAP
+  }>
+  ~skip_query_id PROCINLINE:<{
+    64 PUSHINT
+    SDSKIPFIRST
+  }>
+  store_query_id PROCINLINE:<{
+    SWAP
+    64 STU
+  }>
+  ~load_op_and_query_id PROCINLINE:<{
+    ~load_op INLINECALLDICT
+    SWAP
+    ~load_query_id INLINECALLDICT
+    s1 s2 XCHG
+  }>
+  ~set_token_snake_metadata_entry PROC:<{
+    0 PUSHINT
+    NEWC
+    8 STU
+    SWAP
+    STSLICER
+    ENDC
+    s0 s2 XCHG
+    8 PUSHPOW2
+    DICTUSETREF
+  }>
+  create_token_onchain_metadata PROCINLINE:<{
+    0 PUSHINT
+    NEWC
+    8 STU
+    STDICT
+    ENDC
+  }>
+  pack_users PROCINLINE:<{
+    NEWC
+    ROT
+    STSLICER
+    SWAP
+    STSLICER
+    ENDC
+  }>
+  parse_storage PROCINLINE:<{
+    CTOS
+    8 LDU
+    64 LDU
+    64 LDU
+    64 LDU
+    64 LDU
+    1 LDU
+    1 LDU
+    32 LDU
+    LDREF
+    SWAP
+    CTOS
+    LDMSGADDR
+    LDMSGADDR
+    DROP
+    s0 s2 XCHG
+    LDMSGADDR
+    DROP
+    s8 s9 s0 XCHG3
+    s6 s7 s0 XCHG3
+    5 1 REVERSE
+    s1 s3 XCHG
+  }>
+  save_storage PROCINLINE:<{
+    s9 s8 XCHG2
+    pack_users INLINECALLDICT
+    s0 s9 XCHG
+    NEWC
+    8 STU
+    s1 s6 XCHG
+    64 STU
+    s1 s4 XCHG
+    64 STU
+    s1 s2 XCHG
+    64 STU
+    64 STU
+    1 STU
+    1 STU
+    s1 s2 XCHG
+    32 STU
+    s1 s2 XCHG
+    STREF
+    SWAP
+    STSLICER
+    ENDC
+    c4 POP
+  }>
+  equal_addresses PROCINLINE:<{
+    SDEQ
+  }>
+  send_tons PROCINLINE:<{
+    DUP
+    1 LESSINT
+    IF:<{
+      2DROP
+    }>ELSE<{
+      0 PUSHINT
+      16 PUSHINT
+      NEWC
+      6 STU
+      s0 s3 XCHG2
+      STSLICER
+      SWAP
+      STVARUINT16
+      107 STU
+      ENDC
+      1 PUSHINT
+      SENDRAWMSG
+    }>
+  }>
+  op_create_trade PROC:<{
+    c4 PUSH
+    parse_storage INLINECALLDICT
+    9 1 BLKDROP2
+    SWAP
+    0 EQINT
+    402 THROWIFNOT
+    SWAP
+    64 LDU
+    NIP
+    LDMSGADDR
+    64 LDU
+    LDMSGADDR
+    64 LDU
+    DROP
+    s2 PUSH
+    10000000 PUSHINT
+    LESS
+    407 THROWIF
+    DUP
+    10000000 PUSHINT
+    LESS
+    407 THROWIF
+    s3 s1 PUSH2
+    equal_addresses INLINECALLDICT
+    410 THROWIF
+    1 PUSHINT
+    0 PUSHINT
+    s0 s0 s0 PUSH3
+    DUP
+    s5 s10 XCHG
+    s7 s8 XCHG
+    5 ROLL
+    save_storage INLINECALLDICT
+  }>
+  op_deposit PROC:<{
+    s2 POP
+    c4 PUSH
+    parse_storage INLINECALLDICT
+    s10 PUSH
+    1 NEQINT
+    s11 PUSH
+    2 NEQINT
+    AND
+    s0 s11 XCHG
+    3 NEQINT
+    s1 s11 XCHG
+    AND
+    402 THROWIF
+    s11 s8 PUSH2
+    equal_addresses INLINECALLDICT
+    s12 s8 XCPU
+    equal_addresses INLINECALLDICT
+    s12 s(-1) PUXC
+    OR
+    NOT
+    401 THROWIF
+    s0 s11 XCHG
+    IF:<{
+      s3 POP
+      s8 s4 XCPU
+      LESS
+      406 THROWIF
+      s3 s0 s2 PUSH3
+      GEQ
+      IF:<{
+        4 PUSHINT
+      }>ELSE<{
+        2 PUSHINT
+      }>
+    }>ELSE<{
+      s2 POP
+      s8 s3 XCPU
+      LESS
+      406 THROWIF
+      s2 s1 s3 PUSH3
+      GEQ
+      IF:<{
+        4 PUSHINT
+      }>ELSE<{
+        3 PUSHINT
+      }>
+      s1 s3 s0 XCHG3
+    }>
+    s0 s10 XCHG
+    s7 s9 XCHG
+    s6 s8 XCHG
+    s5 s7 XCHG
+    s4 s6 XCHG
+    s4 s0 s5 XCHG3
+    s3 s1 s3 XCHG3
+    save_storage INLINECALLDICT
+  }>
+  op_confirm_trade PROC:<{
+    NIP
+    c4 PUSH
+    parse_storage INLINECALLDICT
+    s10 PUSH
+    4 EQINT
+    402 THROWIFNOT
+    s11 s9 PUSH2
+    equal_addresses INLINECALLDICT
+    s12 s9 XCPU
+    equal_addresses INLINECALLDICT
+    s12 s(-1) PUXC
+    OR
+    NOT
+    401 THROWIF
+    s0 s11 XCHG
+    IF:<{
+      s0 s2 XCHG
+      404 THROWIF
+      1 PUSHINT
+    }>ELSE<{
+      SWAP
+      404 THROWIF
+      1 PUSHINT
+      ROT
+    }>
+    s0 s1 PUSH2
+    AND
+    IF:<{
+      s9 POP
+      s4 PUSH
+      100 MULCONST
+      10000 PUSHINT
+      DIV
+      s6 PUSH
+      100 MULCONST
+      10000 PUSHINT
+      DIV
+      s6 s1 PUXC
+      SUB
+      s9 s(-1) PUXC
+      send_tons INLINECALLDICT
+      s6 s(-1) PUXC
+      SUB
+      s7 s(-1) PUXC
+      send_tons INLINECALLDICT
+      6 PUSHINT
+      s0 s9 XCHG
+    }>
+    s9 s10 XCHG
+    s8 s9 XCHG
+    s7 s8 XCHG
+    s6 s7 XCHG
+    s5 s6 XCHG
+    s4 s5 XCHG
+    s0 s3 XCHG
+    s2 s4 XCHG2
+    save_storage INLINECALLDICT
+  }>
+  op_raise_dispute PROC:<{
+    NIP
+    c4 PUSH
+    parse_storage INLINECALLDICT
+    NIP
+    s9 PUSH
+    0 EQINT
+    s10 PUSH
+    1 EQINT
+    OR
+    s10 PUSH
+    6 EQINT
+    OR
+    s10 PUSH
+    7 EQINT
+    OR
+    s0 s10 XCHG
+    5 EQINT
+    s1 s10 XCHG
+    OR
+    402 THROWIF
+    s9 s7 PUSH2
+    equal_addresses INLINECALLDICT
+    s10 s7 XCPU
+    equal_addresses INLINECALLDICT
+    s1 s10 XCHG
+    OR
+    NOT
+    401 THROWIF
+    5 PUSHINT
+    s0 s9 XCHG
+    8 ROLL
+    NOW
+    SWAP
+    save_storage INLINECALLDICT
+  }>
+  op_resolve_dispute PROC:<{
+    c4 PUSH
+    parse_storage INLINECALLDICT
+    2 2 BLKDROP2
+    s0 s10 XCHG
+    64 LDU
+    NIP
+    8 LDU
+    DROP
+    s9 s10 XCPU
+    equal_addresses INLINECALLDICT
+    NOT
+    401 THROWIF
+    s0 s7 XCHG
+    5 NEQINT
+    402 THROWIF
+    NOW
+    s7 PUSH
+    86400 PUSHINT
+    ADD
+    LESS
+    408 THROWIF
+    ADD
+    s6 PUSH
+    1 EQINT
+    IF:<{
+      s6 POP
+      s3 s5 PUXC
+      send_tons INLINECALLDICT
+    }>ELSE<{
+      s0 s6 XCHG
+      2 EQINT
+      IF:<{
+        s2 s5 PUXC
+        send_tons INLINECALLDICT
+      }>ELSE<{
+        s5 PUSH
+        1 RSHIFT#
+        s4 s0 PUSH2
+        send_tons INLINECALLDICT
+        s1 s6 XCHG
+        SUB
+        s2 s(-1) PUXC
+        send_tons INLINECALLDICT
+      }>
+    }>
+    6 PUSHINT
+    0 PUSHINT
+    s0 s0 s0 PUSH3
+    s4 s10 XCHG
+    s7 s9 XCHG
+    s6 s8 XCHG
+    s5 s7 XCHG
+    s5 s6 XCHG
+    2 4 BLKSWAP
+    save_storage INLINECALLDICT
+  }>
+  op_cancel_trade PROC:<{
+    NIP
+    c4 PUSH
+    parse_storage INLINECALLDICT
+    2 2 BLKDROP2
+    s8 PUSH
+    4 EQINT
+    s9 PUSH
+    6 EQINT
+    OR
+    s9 PUSH
+    5 EQINT
+    OR
+    s9 PUSH
+    0 EQINT
+    OR
+    s0 s9 XCHG
+    7 EQINT
+    s1 s9 XCHG
+    OR
+    402 THROWIF
+    s8 s6 PUSH2
+    equal_addresses INLINECALLDICT
+    s9 s6 XCPU
+    equal_addresses INLINECALLDICT
+    s1 s9 XCHG
+    OR
+    NOT
+    401 THROWIF
+    OVER
+    0 GTINT
+    IF:<{
+      s5 s1 PUXC
+      send_tons INLINECALLDICT
+    }>ELSE<{
+      NIP
+    }>
+    DUP
+    0 GTINT
+    IF:<{
+      s3 s(-1) PUXC
+      send_tons INLINECALLDICT
+    }>ELSE<{
+      DROP
+    }>
+    7 PUSHINT
+    0 PUSHINT
+    s0 s0 s0 PUSH3
+    s4 s10 XCHG
+    s8 s9 XCHG
+    s7 s8 XCHG
+    s6 s7 XCHG
+    s5 s6 XCHG
+    s3 s5 XCHG
+    2 3 BLKSWAP
+    save_storage INLINECALLDICT
+  }>
+  op_refund PROC:<{
+    NIP
+    c4 PUSH
+    parse_storage INLINECALLDICT
+    2 2 BLKDROP2
+    s0 s8 XCHG
+    4 EQINT
+    402 THROWIFNOT
+    s8 s6 PUSH2
+    equal_addresses INLINECALLDICT
+    s9 s6 XCPU
+    equal_addresses INLINECALLDICT
+    s1 s9 XCHG
+    OR
+    NOT
+    401 THROWIF
+    s5 s1 PUXC
+    send_tons INLINECALLDICT
+    s3 s(-1) PUXC
+    send_tons INLINECALLDICT
+    7 PUSHINT
+    0 PUSHINT
+    s0 s0 s0 PUSH3
+    s4 s10 XCHG
+    s8 s9 XCHG
+    s7 s8 XCHG
+    s6 s7 XCHG
+    s5 s6 XCHG
+    s3 s5 XCHG
+    2 3 BLKSWAP
+    save_storage INLINECALLDICT
+  }>
+  get_state PROC:<{
+    c4 PUSH
+    parse_storage INLINECALLDICT
+    10 BLKDROP
+  }>
+  get_trade_info PROC:<{
+    c4 PUSH
+    parse_storage INLINECALLDICT
+  }>
+  get_confirmations PROC:<{
+    c4 PUSH
+    parse_storage INLINECALLDICT
+    2DROP
+    7 2 BLKDROP2
+  }>
+  get_deposits PROC:<{
+    c4 PUSH
+    parse_storage INLINECALLDICT
+    4 BLKDROP
+    5 2 BLKDROP2
+  }>
+  get_contract_balance PROC:<{
+    BALANCE
+    UNPAIR
+    DROP
+  }>
+  recv_internal PROC:<{
+    s3 POP
+    s2 PUSH
+    SEMPTY
+    IFJMP:<{
+      DROP
+      NIP
+      c4 PUSH
+      parse_storage INLINECALLDICT
+      10 BLKDROP
+      SWAP
+      0 GTINT
+      SWAP
+      0 NEQINT
+      AND
+      402 THROWIF
+    }>
+    CTOS
+    4 LDU
+    SWAP
+    1 PUSHINT
+    AND
+    IFJMP:<{
+      3 BLKDROP
+    }>
+    LDMSGADDR
+    DROP
+    s0 s2 XCHG
+    32 LDU
+    OVER
+    268435457 PUSHINT
+    EQUAL
+    IFJMP:<{
+      3 1 BLKDROP2
+      op_create_trade CALLDICT
+    }>
+    OVER
+    268435458 PUSHINT
+    EQUAL
+    IFJMP:<{
+      NIP
+      s0 s2 XCHG
+      op_deposit CALLDICT
+    }>
+    s2 POP
+    DUP
+    268435459 PUSHINT
+    EQUAL
+    IFJMP:<{
+      DROP
+      SWAP
+      op_confirm_trade CALLDICT
+    }>
+    DUP
+    268435460 PUSHINT
+    EQUAL
+    IFJMP:<{
+      DROP
+      SWAP
+      op_raise_dispute CALLDICT
+    }>
+    DUP
+    268435461 PUSHINT
+    EQUAL
+    IFJMP:<{
+      DROP
+      SWAP
+      op_resolve_dispute CALLDICT
+    }>
+    DUP
+    268435462 PUSHINT
+    EQUAL
+    IFJMP:<{
+      DROP
+      SWAP
+      op_cancel_trade CALLDICT
+    }>
+    268435463 PUSHINT
+    EQUAL
+    IFJMP:<{
+      SWAP
+      op_refund CALLDICT
+    }>
+    2DROP
+  }>
+}END>c

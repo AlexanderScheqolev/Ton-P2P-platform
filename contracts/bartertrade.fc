@@ -1,0 +1,346 @@
+;; BarterTrade - P2P Escrow контракт на блокчейне TON
+
+#include "imports/stdlib.fc";
+
+;; Op-коды
+const int OP::CREATE_TRADE    = 0x10000001;
+const int OP::DEPOSIT         = 0x10000002;
+const int OP::CONFIRM_TRADE   = 0x10000003;
+const int OP::RAISE_DISPUTE   = 0x10000004;
+const int OP::RESOLVE_DISPUTE = 0x10000005;
+const int OP::CANCEL_TRADE    = 0x10000006;
+const int OP::REFUND          = 0x10000007;
+
+;; Состояния
+const int STATE::INACTIVE  = 0;
+const int STATE::CREATED   = 1;
+const int STATE::DEPOSIT1  = 2;
+const int STATE::DEPOSIT2  = 3;
+const int STATE::FUNDED    = 4;
+const int STATE::DISPUTED  = 5;
+const int STATE::COMPLETED = 6;
+const int STATE::CANCELLED = 7;
+
+;; Коды ошибок
+const int ERR::UNAUTHORIZED         = 401;
+const int ERR::INVALID_STATE        = 402;
+const int ERR::INSUFFICIENT_DEPOSIT = 403;
+const int ERR::ALREADY_CONFIRMED    = 404;
+const int ERR::TRADE_NOT_FOUND      = 405;
+const int ERR::DEPOSIT_MISMATCH     = 406;
+const int ERR::INVALID_AMOUNT       = 407;
+const int ERR::DISPUTE_TIMEOUT      = 408;
+const int ERR::NOT_FUNDED           = 409;
+const int ERR::SAME_USER            = 410;
+
+const int FEE_PERCENT     = 100;
+const int FEE_DENOMINATOR = 10000;
+const int MIN_DEPOSIT     = 10000000;
+const int DISPUTE_TIMEOUT = 86400;
+
+cell pack_users(slice user1, slice user2) inline {
+    return begin_cell()
+        .store_slice(user1)
+        .store_slice(user2)
+        .end_cell();
+}
+
+(int, slice, slice, int, int, int, int, int, int, int, slice) parse_storage(cell data) inline {
+    slice s = data.begin_parse();
+    int state = s~load_uint(8);
+    int amount1 = s~load_uint(64);
+    int amount2 = s~load_uint(64);
+    int deposited1 = s~load_uint(64);
+    int deposited2 = s~load_uint(64);
+    int user1_confirmed = s~load_uint(1);
+    int user2_confirmed = s~load_uint(1);
+    int dispute_time = s~load_uint(32);
+    slice users = s~load_ref().begin_parse();
+    slice user1 = users~load_msg_addr();
+    slice user2 = users~load_msg_addr();
+    slice arbiter = s~load_msg_addr();
+    return (state, user1, user2, amount1, amount2, deposited1, deposited2,
+            user1_confirmed, user2_confirmed, dispute_time, arbiter);
+}
+
+() save_storage(int state, slice user1, slice user2, int amount1, int amount2,
+                int deposited1, int deposited2, int user1_confirmed,
+                int user2_confirmed, int dispute_time, slice arbiter) impure inline {
+    set_data(begin_cell()
+        .store_uint(state, 8)
+        .store_uint(amount1, 64)
+        .store_uint(amount2, 64)
+        .store_uint(deposited1, 64)
+        .store_uint(deposited2, 64)
+        .store_uint(user1_confirmed, 1)
+        .store_uint(user2_confirmed, 1)
+        .store_uint(dispute_time, 32)
+        .store_ref(pack_users(user1, user2))
+        .store_slice(arbiter)
+        .end_cell());
+}
+
+int equal_addresses(slice a, slice b) inline {
+    return equal_slice_bits(a, b);
+}
+
+() send_tons(slice to_addr, int amount) impure inline {
+    if (amount <= 0) {
+        return ();
+    }
+    var msg = begin_cell()
+        .store_uint(0x10, 6)
+        .store_slice(to_addr)
+        .store_coins(amount)
+        .store_uint(0, 1 + 4 + 4 + 64 + 32 + 1 + 1)
+        .end_cell();
+    send_raw_message(msg, 1);
+}
+
+() op_create_trade(slice in_msg_body) impure {
+    var (state, _, _, _, _, _, _, _, _, _, arbiter) = parse_storage(get_data());
+    ;; Новая сделка: пустой контракт, после отмены или после завершения
+    throw_if(ERR::INVALID_STATE, (state == STATE::CREATED) | (state == STATE::DEPOSIT1) |
+                                 (state == STATE::DEPOSIT2) | (state == STATE::FUNDED) |
+                                 (state == STATE::DISPUTED));
+
+    in_msg_body~load_uint(64);
+    slice user1 = in_msg_body~load_msg_addr();
+    int amount1 = in_msg_body~load_uint(64);
+    slice user2 = in_msg_body~load_msg_addr();
+    int amount2 = in_msg_body~load_uint(64);
+
+    throw_if(ERR::INVALID_AMOUNT, amount1 < MIN_DEPOSIT);
+    throw_if(ERR::INVALID_AMOUNT, amount2 < MIN_DEPOSIT);
+    throw_if(ERR::SAME_USER, equal_addresses(user1, user2));
+
+    save_storage(STATE::CREATED, user1, user2, amount1, amount2, 0, 0, 0, 0, 0, arbiter);
+}
+
+() op_deposit(slice in_msg_body, int msg_value, slice sender_addr) impure {
+    var (state, user1, user2, amount1, amount2, deposited1, deposited2,
+         user1_confirmed, user2_confirmed, dispute_time, arbiter) = parse_storage(get_data());
+
+    in_msg_body~load_uint(64);
+
+    throw_if(ERR::INVALID_STATE, (state != STATE::CREATED) & (state != STATE::DEPOSIT1) & (state != STATE::DEPOSIT2));
+
+    int is_user1 = equal_addresses(sender_addr, user1);
+    int is_user2 = equal_addresses(sender_addr, user2);
+    throw_if(ERR::UNAUTHORIZED, ~ (is_user1 | is_user2));
+
+    if (is_user1) {
+        throw_if(ERR::DEPOSIT_MISMATCH, msg_value < amount1);
+        deposited1 = amount1;
+        if (deposited2 >= amount2) {
+            state = STATE::FUNDED;
+        } else {
+            state = STATE::DEPOSIT1;
+        }
+    } else {
+        throw_if(ERR::DEPOSIT_MISMATCH, msg_value < amount2);
+        deposited2 = amount2;
+        if (deposited1 >= amount1) {
+            state = STATE::FUNDED;
+        } else {
+            state = STATE::DEPOSIT2;
+        }
+    }
+
+    save_storage(state, user1, user2, amount1, amount2, deposited1, deposited2,
+                 user1_confirmed, user2_confirmed, dispute_time, arbiter);
+}
+
+() op_confirm_trade(slice in_msg_body, slice sender_addr) impure {
+    var (state, user1, user2, amount1, amount2, deposited1, deposited2,
+         user1_confirmed, user2_confirmed, dispute_time, arbiter) = parse_storage(get_data());
+
+    in_msg_body~load_uint(64);
+
+    throw_unless(ERR::INVALID_STATE, state == STATE::FUNDED);
+
+    int is_user1 = equal_addresses(sender_addr, user1);
+    int is_user2 = equal_addresses(sender_addr, user2);
+    throw_if(ERR::UNAUTHORIZED, ~ (is_user1 | is_user2));
+
+    if (is_user1) {
+        throw_if(ERR::ALREADY_CONFIRMED, user1_confirmed);
+        user1_confirmed = 1;
+    } else {
+        throw_if(ERR::ALREADY_CONFIRMED, user2_confirmed);
+        user2_confirmed = 1;
+    }
+
+    if ((user1_confirmed) & (user2_confirmed)) {
+        int fee1 = (amount2 * FEE_PERCENT) / FEE_DENOMINATOR;
+        int fee2 = (amount1 * FEE_PERCENT) / FEE_DENOMINATOR;
+        send_tons(user1, amount2 - fee1);
+        send_tons(user2, amount1 - fee2);
+        state = STATE::COMPLETED;
+    }
+
+    save_storage(state, user1, user2, amount1, amount2, deposited1, deposited2,
+                 user1_confirmed, user2_confirmed, dispute_time, arbiter);
+}
+
+() op_raise_dispute(slice in_msg_body, slice sender_addr) impure {
+    var (state, user1, user2, amount1, amount2, deposited1, deposited2,
+         user1_confirmed, user2_confirmed, dispute_time, arbiter) = parse_storage(get_data());
+
+    in_msg_body~load_uint(64);
+
+    throw_if(ERR::INVALID_STATE, (state == STATE::INACTIVE) | (state == STATE::CREATED) |
+                                 (state == STATE::COMPLETED) | (state == STATE::CANCELLED) |
+                                 (state == STATE::DISPUTED));
+
+    int is_user1 = equal_addresses(sender_addr, user1);
+    int is_user2 = equal_addresses(sender_addr, user2);
+    throw_if(ERR::UNAUTHORIZED, ~ (is_user1 | is_user2));
+
+    state = STATE::DISPUTED;
+    dispute_time = now();
+
+    save_storage(state, user1, user2, amount1, amount2, deposited1, deposited2,
+                 user1_confirmed, user2_confirmed, dispute_time, arbiter);
+}
+
+() op_resolve_dispute(slice in_msg_body, slice sender_addr) impure {
+    var (state, user1, user2, amount1, amount2, deposited1, deposited2,
+         user1_confirmed, user2_confirmed, dispute_time, arbiter) = parse_storage(get_data());
+
+    in_msg_body~load_uint(64);
+    int winner = in_msg_body~load_uint(8);
+
+    throw_if(ERR::UNAUTHORIZED, ~ equal_addresses(sender_addr, arbiter));
+    throw_if(ERR::INVALID_STATE, state != STATE::DISPUTED);
+    throw_if(ERR::DISPUTE_TIMEOUT, now() < (dispute_time + DISPUTE_TIMEOUT));
+
+    int total = deposited1 + deposited2;
+    if (winner == 1) {
+        send_tons(user1, total);
+    } elseif (winner == 2) {
+        send_tons(user2, total);
+    } else {
+        int half = total / 2;
+        send_tons(user1, half);
+        send_tons(user2, total - half);
+    }
+
+    state = STATE::COMPLETED;
+    save_storage(state, user1, user2, amount1, amount2, 0, 0, 0, 0, dispute_time, arbiter);
+}
+
+() op_cancel_trade(slice in_msg_body, slice sender_addr) impure {
+    var (state, user1, user2, amount1, amount2, deposited1, deposited2,
+         user1_confirmed, user2_confirmed, dispute_time, arbiter) = parse_storage(get_data());
+
+    in_msg_body~load_uint(64);
+
+    throw_if(ERR::INVALID_STATE, (state == STATE::FUNDED) | (state == STATE::COMPLETED) |
+                                 (state == STATE::DISPUTED) | (state == STATE::INACTIVE) |
+                                 (state == STATE::CANCELLED));
+
+    int is_user1 = equal_addresses(sender_addr, user1);
+    int is_user2 = equal_addresses(sender_addr, user2);
+    throw_if(ERR::UNAUTHORIZED, ~ (is_user1 | is_user2));
+
+    if (deposited1 > 0) {
+        send_tons(user1, deposited1);
+    }
+    if (deposited2 > 0) {
+        send_tons(user2, deposited2);
+    }
+
+    state = STATE::CANCELLED;
+    save_storage(state, user1, user2, amount1, amount2, 0, 0, 0, 0, dispute_time, arbiter);
+}
+
+() op_refund(slice in_msg_body, slice sender_addr) impure {
+    var (state, user1, user2, amount1, amount2, deposited1, deposited2,
+         user1_confirmed, user2_confirmed, dispute_time, arbiter) = parse_storage(get_data());
+
+    in_msg_body~load_uint(64);
+
+    throw_unless(ERR::INVALID_STATE, state == STATE::FUNDED);
+
+    int is_user1 = equal_addresses(sender_addr, user1);
+    int is_user2 = equal_addresses(sender_addr, user2);
+    throw_if(ERR::UNAUTHORIZED, ~ (is_user1 | is_user2));
+
+    send_tons(user1, deposited1);
+    send_tons(user2, deposited2);
+
+    state = STATE::CANCELLED;
+    save_storage(state, user1, user2, amount1, amount2, 0, 0, 0, 0, dispute_time, arbiter);
+}
+
+int get_state() method_id {
+    var (state, _, _, _, _, _, _, _, _, _, _) = parse_storage(get_data());
+    return state;
+}
+
+(int, slice, slice, int, int, int, int, int, int, int, slice) get_trade_info() method_id {
+    return parse_storage(get_data());
+}
+
+(int, int) get_confirmations() method_id {
+    var (_, _, _, _, _, _, _, user1_confirmed, user2_confirmed, _, _) = parse_storage(get_data());
+    return (user1_confirmed, user2_confirmed);
+}
+
+(int, int) get_deposits() method_id {
+    var (_, _, _, _, _, deposited1, deposited2, _, _, _, _) = parse_storage(get_data());
+    return (deposited1, deposited2);
+}
+
+int get_contract_balance() method_id {
+    [int balance, _] = get_balance();
+    return balance;
+}
+
+() recv_internal(int my_balance, int msg_value, cell in_msg_full, slice in_msg_body) impure {
+    if (in_msg_body.slice_empty?()) {
+        var (state, _, _, _, _, _, _, _, _, _, _) = parse_storage(get_data());
+        ;; Пустое тело с TON разрешено только при деплое (state = INACTIVE)
+        throw_if(ERR::INVALID_STATE, (msg_value > 0) & (state != STATE::INACTIVE));
+        return ();
+    }
+
+    slice cs = in_msg_full.begin_parse();
+    int flags = cs~load_uint(4);
+    if (flags & 1) {
+        return ();
+    }
+    slice sender_addr = cs~load_msg_addr();
+
+    int op = in_msg_body~load_uint(32);
+
+    if (op == OP::CREATE_TRADE) {
+        op_create_trade(in_msg_body);
+        return ();
+    }
+    if (op == OP::DEPOSIT) {
+        op_deposit(in_msg_body, msg_value, sender_addr);
+        return ();
+    }
+    if (op == OP::CONFIRM_TRADE) {
+        op_confirm_trade(in_msg_body, sender_addr);
+        return ();
+    }
+    if (op == OP::RAISE_DISPUTE) {
+        op_raise_dispute(in_msg_body, sender_addr);
+        return ();
+    }
+    if (op == OP::RESOLVE_DISPUTE) {
+        op_resolve_dispute(in_msg_body, sender_addr);
+        return ();
+    }
+    if (op == OP::CANCEL_TRADE) {
+        op_cancel_trade(in_msg_body, sender_addr);
+        return ();
+    }
+    if (op == OP::REFUND) {
+        op_refund(in_msg_body, sender_addr);
+        return ();
+    }
+}

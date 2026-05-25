@@ -1,0 +1,24 @@
+node_modules
+temp
+build
+dist
+.DS_Store
+package.ts
+barter-p2p.testnet.json
+
+# VS Code
+.vscode/*
+.history/
+*.vsix
+
+# IDEA files
+.idea
+
+# VIM
+Session.vim
+.vim/
+
+# Other private editor folders
+.nvim/
+.emacs/
+.helix/
